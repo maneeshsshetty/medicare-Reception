@@ -1,0 +1,71 @@
+{% extends 'reception/base.html' %}
+
+{% block content %}
+<div class="row align-items-center mb-4">
+    <div class="col">
+        <h2 class="fw-bold mb-0">Doctors</h2>
+        <p class="text-muted">View all doctors and manage their schedules.</p>
+    </div>
+    <div class="col-auto">
+        <a href="{% url 'add_doctor' %}" class="btn btn-primary">+ Add Doctor</a>
+    </div>
+</div>
+
+<div class="mb-4">
+    <form class="d-flex" method="get">
+        <input class="form-control me-2" type="search" placeholder="Search Doctor by Name or Specialization"
+            name="search" value="{{ search_query }}">
+        <button class="btn btn-outline-primary" type="submit">Search</button>
+    </form>
+</div>
+
+<div class="row">
+    {% for doctor in doctors %}
+    <div class="col-md-6 mb-4">
+        <div class="card h-100 p-3">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-start">
+                    <div class="d-flex align-items-center">
+                        {% if doctor.photo %}
+                        <img src="{{ doctor.photo.url }}" alt="{{ doctor.name }}" class="rounded-circle me-3"
+                            style="width: 64px; height: 64px; object-fit: cover;">
+                        {% else %}
+                        <div class="rounded-circle bg-secondary d-flex justify-content-center align-items-center me-3 text-white fw-bold"
+                            style="width: 64px; height: 64px; font-size: 1.5rem;">
+                            {{ doctor.name|slice:":1" }}
+                        </div>
+                        {% endif %}
+                        <div>
+                            <h5 class="card-title fw-bold mb-1">{{ doctor.name }}</h5>
+                            <p class="card-subtitle text-muted mb-0">{{ doctor.specialization.name|default:"General" }}
+                            </p>
+                        </div>
+                    </div>
+                    <span class="badge bg-light text-dark border">{{ doctor.availabilities.count }} Slots</span>
+                </div>
+                <hr>
+
+
+                <div class="d-flex gap-2">
+                    <a href="{% url 'add_availability' doctor.id %}" class="btn btn-outline-primary flex-grow-1">Manage
+                        Availability</a>
+                    <form method="post" action="{% url 'delete_doctor' doctor.id %}"
+                        onsubmit="return confirm('Are you sure you want to delete this doctor?');">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-outline-danger">Delete</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% empty %}
+    <div class="col-12">
+        <div class="alert alert-info text-center py-5">
+            <h4>No doctors found</h4>
+            <p>Get started by adding a doctor to the system.</p>
+            <a href="{% url 'add_doctor' %}" class="btn btn-primary mt-2">Add Doctor</a>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,217 @@
+{% extends 'reception/base.html' %}
+
+{% block content %}
+<div class="row">
+    <div class="col-md-4">
+        <ul class="nav nav-tabs mb-3" id="myTab" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link active" id="single-tab" data-bs-toggle="tab" data-bs-target="#single"
+                    type="button" role="tab">Single Date</button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="recurring-tab" data-bs-toggle="tab" data-bs-target="#recurring"
+                    type="button" role="tab">Recurring (Month)</button>
+            </li>
+        </ul>
+
+        <div class="tab-content" id="myTabContent">
+            <!-- Single Date Tab -->
+            <div class="tab-pane fade show active" id="single" role="tabpanel">
+                <div class="card p-4 mb-4">
+                    <h5 class="fw-bold mb-3">Add/Edit Availability</h5>
+                    <p class="text-muted mb-4">For Dr. {{ doctor.name }}</p>
+
+                    <form method="post">
+                        {% csrf_token %}
+                        <input type="hidden" name="availability_id" id="availability_id">
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">Date</label>
+                            {{ form.date }}
+                            <div class="form-text">Select a date from the calendar.</div>
+                        </div>
+                        <div class="row">
+                            <div class="col-6 mb-3">
+                                <label class="form-label fw-bold">Start Time</label>
+                                {{ form.start_time }}
+                            </div>
+                            <div class="col-6 mb-3">
+                                <label class="form-label fw-bold">End Time</label>
+                                {{ form.end_time }}
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">Status</label>
+                            {{ form.status }}
+                        </div>
+                        <div class="d-grid gap-2 mt-3">
+                            <button type="submit" class="btn btn-primary" id="saveButton">Save Availability</button>
+                            <button type="button" class="btn btn-secondary d-none" id="cancelEditButton">Cancel
+                                Edit</button>
+                            <a href="{% url 'dashboard' %}" class="btn btn-light text-muted">Done</a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Recurring Tab -->
+            <div class="tab-pane fade" id="recurring" role="tabpanel">
+                <div class="card p-4 mb-4">
+                    <h5 class="fw-bold mb-3">Generate Monthly Schedule</h5>
+                    <p class="text-muted small">Select days to effectively bulk-create availability for the next 365
+                        days.</p>
+
+                    <form method="post">
+                        {% csrf_token %}
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">Select Days</label>
+                            {{ weekly_form.days }}
+                        </div>
+                        <div class="row">
+                            <div class="col-6 mb-3">
+                                <label class="form-label fw-bold">Start Time</label>
+                                {{ weekly_form.start_time }}
+                            </div>
+                            <div class="col-6 mb-3">
+                                <label class="form-label fw-bold">End Time</label>
+                                {{ weekly_form.end_time }}
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">Status</label>
+                            {{ weekly_form.status }}
+                        </div>
+                        <div class="d-grid gap-2 mt-3">
+                            <button type="submit" name="save_recurring" class="btn btn-success">Generate
+                                Schedule</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-8">
+        <div class="card p-4 h-100">
+            <div id='calendar'></div>
+        </div>
+    </div>
+</div>
+
+<script src='https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/index.global.min.js'></script>
+{{ events|json_script:"events-data" }}
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        var calendarEl = document.getElementById('calendar');
+        var events = JSON.parse(document.getElementById('events-data').textContent);
+
+        var saveButton = document.getElementById('saveButton');
+        var cancelEditButton = document.getElementById('cancelEditButton');
+        var availabilityIdInput = document.getElementById('availability_id');
+        var form = document.querySelector('#single form'); // Target specifically the single form
+
+        var calendar = new FullCalendar.Calendar(calendarEl, {
+            initialView: 'dayGridMonth',
+            selectable: true,
+            headerToolbar: {
+                left: 'prev,next today',
+                center: 'title',
+                right: 'dayGridMonth,timeGridWeek,timeGridDay'
+            },
+            events: events,
+            eventTimeFormat: {
+                hour: 'numeric',
+                minute: '2-digit',
+                meridiem: 'short'
+            },
+            displayEventTime: true,
+            dateClick: function (info) {
+                // Switch to single tab if not active
+                var triggerEl = document.querySelector('#single-tab')
+                var tab = new bootstrap.Tab(triggerEl)
+                tab.show()
+
+                resetForm();
+                populateForm(info.dateStr, '', '', 'available'); // Default to available
+            },
+            eventClick: function (info) {
+                // Switch to single tab
+                var triggerEl = document.querySelector('#single-tab')
+                var tab = new bootstrap.Tab(triggerEl)
+                tab.show()
+
+                var props = info.event.extendedProps;
+                var dateStr = info.event.startStr.split('T')[0];
+
+                // Set hidden ID
+                if (availabilityIdInput) availabilityIdInput.value = info.event.id;
+
+                populateForm(dateStr, props.start_time, props.end_time, props.status);
+
+                // Update UI state
+                if (saveButton) {
+                    saveButton.textContent = 'Update Availability';
+                    saveButton.classList.remove('btn-primary');
+                    saveButton.classList.add('btn-warning');
+                }
+                if (cancelEditButton) cancelEditButton.classList.remove('d-none');
+            }
+        });
+        calendar.render();
+
+        if (cancelEditButton) {
+            cancelEditButton.addEventListener('click', function () {
+                resetForm();
+            });
+        }
+
+        function populateForm(date, start, end, status) {
+            const dateInput = document.querySelector('#single .datepicker');
+            if (dateInput && dateInput._flatpickr) {
+                dateInput._flatpickr.setDate(date);
+            } else if (dateInput) {
+                dateInput.value = date;
+            }
+
+            const startInput = document.querySelector('#single input[name="start_time"]');
+            if (startInput && startInput._flatpickr) {
+                startInput._flatpickr.setDate(start, true, 'h:i K');
+            }
+
+            const endInput = document.querySelector('#single input[name="end_time"]');
+            if (endInput && endInput._flatpickr) {
+                endInput._flatpickr.setDate(end, true, 'h:i K');
+            }
+
+            const statusInput = document.querySelector('#single select[name="status"]');
+            if (statusInput) {
+                statusInput.value = status || 'available';
+            }
+        }
+
+        function resetForm() {
+            if (availabilityIdInput) availabilityIdInput.value = '';
+            if (form) form.reset();
+
+            const dateInput = document.querySelector('#single .datepicker');
+            if (dateInput && dateInput._flatpickr) dateInput._flatpickr.clear();
+
+            const startInput = document.querySelector('#single input[name="start_time"]');
+            if (startInput && startInput._flatpickr) startInput._flatpickr.clear();
+
+            const endInput = document.querySelector('#single input[name="end_time"]');
+            if (endInput && endInput._flatpickr) endInput._flatpickr.clear();
+
+            // default status
+            const statusInput = document.querySelector('#single select[name="status"]');
+            if (statusInput) statusInput.value = 'available';
+
+            if (saveButton) {
+                saveButton.textContent = 'Save Availability';
+                saveButton.classList.add('btn-primary');
+                saveButton.classList.remove('btn-warning');
+            }
+            if (cancelEditButton) cancelEditButton.classList.add('d-none');
+        }
+    });
+</script>
+{% endblock %}

@@ -1,0 +1,220 @@
+{% extends 'reception/base.html' %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8">
+        <div class="card p-4">
+            <h3 class="fw-bold mb-4">{% if is_update %}Update{% else %}Book{% endif %} Appointment</h3>
+
+            {% if not is_update %}
+            <form method="get" class="mb-4">
+                <div class="input-group">
+                    <input type="text" class="form-control" name="doctor_search"
+                        placeholder="Search Doctor by Name or Specialization" value="{{ doctor_search }}">
+                    <button class="btn btn-outline-primary" type="submit">Search</button>
+                    {% if doctor_search %}
+                    <a href="{% url 'book_appointment' %}" class="btn btn-outline-secondary">Clear</a>
+                    {% endif %}
+                </div>
+            </form>
+            {% endif %}
+
+            <form method="post">
+                {% csrf_token %}
+
+                <h5 class="fw-bold text-primary mb-3">Patient Details</h5>
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label fw-bold">Patient Name</label>
+                        {{ form.patient_name }}
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label fw-bold">Contact Number</label>
+                        {{ form.patient_contact }}
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label fw-bold">Email (Optional)</label>
+                        {{ form.patient_email }}
+                    </div>
+                </div>
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label fw-bold">Age</label>
+                        {{ form.patient_age }}
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label fw-bold">Gender</label>
+                        {{ form.patient_gender }}
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Address</label>
+                    {{ form.patient_address }}
+                </div>
+
+                <hr class="my-4">
+
+                <h5 class="fw-bold text-primary mb-3">Appointment Details</h5>
+
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Doctor</label>
+                    {{ form.doctor }}
+                </div>
+
+                <!-- Calendar Section -->
+                <div class="mb-4">
+                    <label class="form-label fw-bold">Select Date from Calendar</label>
+                    <div id="calendar" class="border p-2 rounded"></div>
+                    <div class="form-text">Click on a green 'Available' slot to select Date and Time.</div>
+                </div>
+
+                <div class="row">
+                    <div class="col-6 mb-3">
+                        <label class="form-label fw-bold">Date</label>
+                        {{ form.date }}
+                    </div>
+                    <div class="col-6 mb-3">
+                        <label class="form-label fw-bold">Time</label>
+                        {{ form.time }}
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Reason</label>
+                    {{ form.reason }}
+                </div>
+
+                <div class="d-grid gap-2">
+                    <button type="submit" class="btn btn-primary btn-lg">
+                        {% if is_update %}Update{% else %}Book{%endif%} Appointment</button>
+                    <a href="{% url 'dashboard' %}" class="btn btn-light text-muted">Cancel</a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Error Popup Modal -->
+<div class="modal fade" id="errorModal" tabindex="-1" aria-labelledby="errorModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-danger text-white">
+                <h5 class="modal-title" id="errorModalLabel">Booking Error</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p id="errorMessage" class="fw-bold">{{ error_message }}</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{{ show_error_popup|json_script:"show-error-popup-data" }}
+<script src='https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/index.global.min.js'></script>
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        // Error Modal
+        const showError = JSON.parse(document.getElementById('show-error-popup-data').textContent);
+        if (showError) {
+            var myModal = new bootstrap.Modal(document.getElementById('errorModal'));
+            myModal.show();
+        }
+
+        // Calendar Logic
+        var calendarEl = document.getElementById('calendar');
+        var doctorSelect = document.getElementById('id_doctor');
+        var dateInput = document.querySelector('.datepicker'); // Assumes form widget class 'datepicker'
+        var timeInput = document.querySelector('.timepicker'); // Assumes form widget class 'timepicker'
+
+        var calendar = new FullCalendar.Calendar(calendarEl, {
+            initialView: 'dayGridMonth',
+            selectable: false, // We use eventClick
+            headerToolbar: {
+                left: 'prev,next today',
+                center: 'title',
+                right: 'dayGridMonth,listWeek'
+            },
+            events: [], // Initial empty
+            eventClick: function (info) {
+                var props = info.event.extendedProps;
+
+                if (props.is_full) {
+                    alert('Slot is Full');
+                    return;
+                }
+
+                // Autofill Form
+                var dateStr = info.event.startStr.split('T')[0];
+
+                // Frontend Date Validation (Max 30 days window)
+                var eventDate = new Date(info.event.start);
+                var today = new Date();
+                today.setHours(0, 0, 0, 0);
+
+                var maxDate = new Date(today);
+                maxDate.setDate(today.getDate() + 30);
+                maxDate.setHours(23, 59, 59, 999);
+
+                if (eventDate > maxDate) {
+                    document.getElementById('errorMessage').textContent = "Appointments can only be booked within 30 days from today.";
+                    var myModal = new bootstrap.Modal(document.getElementById('errorModal'));
+                    myModal.show();
+                    return; // Stop autofill
+                }
+
+                // Set Date
+                if (dateInput._flatpickr) {
+                    dateInput._flatpickr.setDate(dateStr);
+                } else {
+                    dateInput.value = dateStr;
+                }
+
+                // Set Time (Use Start Time of availability as default)
+                // Note: User can still change time if needed, or we could force it.
+                // For now, let's pre-fill the start time.
+                // Convert 12 hour format "09:00 AM" to what picker expects? 
+                // Flatpickr usually handles "09:00 AM" fine if configured.
+
+                if (timeInput._flatpickr) {
+                    timeInput._flatpickr.setDate(props.start_time, true, 'h:i K');
+                } else {
+                    timeInput.value = props.start_time;
+                }
+
+                // Visual feedback
+                // alert('Selected ' + dateStr + ' at ' + props.start_time);
+            }
+        });
+
+        calendar.render();
+
+        // Fetch events function
+        function fetchEvents(doctorId) {
+            if (!doctorId) {
+                calendar.removeAllEvents();
+                return;
+            }
+
+            fetch(`/get_availability_data/${doctorId}/`)
+                .then(response => response.json())
+                .then(events => {
+                    calendar.removeAllEvents();
+                    calendar.addEventSource(events);
+                })
+                .catch(error => console.error('Error fetching events:', error));
+        }
+
+        // Initial load if doctor selected (e.g. Update or search)
+        if (doctorSelect.value) {
+            fetchEvents(doctorSelect.value);
+        }
+
+        // On Change
+        doctorSelect.addEventListener('change', function () {
+            fetchEvents(this.value);
+        });
+    });
+</script>
+{% endblock %}

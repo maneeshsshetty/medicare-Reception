@@ -1,0 +1,6 @@
+env/
+app/app/__pycache__
+app/reception/__pycache__
+app/reception/templates/reception/__pycache__
+app/app/migrations/__pycache__
+.env
