@@ -6,6 +6,41 @@
         <div class="card p-4">
             <h3 class="fw-bold mb-4">{% if is_update %}Update{% else %}Book{% endif %} Appointment</h3>
 
+
+            <h5 class="fw-bold text-primary mb-3">Patient Details</h5>
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label fw-bold">Patient Name</label>
+                    {{ form.patient_name }}
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label fw-bold">Contact Number</label>
+                    {{ form.patient_contact }}
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label fw-bold">Email (Optional)</label>
+                    {{ form.patient_email }}
+                </div>
+            </div>
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label fw-bold">Age</label>
+                    {{ form.patient_age }}
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label fw-bold">Gender</label>
+                    {{ form.patient_gender }}
+                </div>
+            </div>
+            <div class="mb-3">
+                <label class="form-label fw-bold">Address</label>
+                {{ form.patient_address }}
+            </div>
+
+            <hr class="my-4">
+
+            <h5 class="fw-bold text-primary mb-3">Appointment Details</h5>
+
             {% if not is_update %}
             <form method="get" class="mb-4">
                 <div class="input-group">
@@ -21,40 +56,6 @@
 
             <form method="post">
                 {% csrf_token %}
-
-                <h5 class="fw-bold text-primary mb-3">Patient Details</h5>
-                <div class="row">
-                    <div class="col-md-6 mb-3">
-                        <label class="form-label fw-bold">Patient Name</label>
-                        {{ form.patient_name }}
-                    </div>
-                    <div class="col-md-6 mb-3">
-                        <label class="form-label fw-bold">Contact Number</label>
-                        {{ form.patient_contact }}
-                    </div>
-                    <div class="col-md-6 mb-3">
-                        <label class="form-label fw-bold">Email (Optional)</label>
-                        {{ form.patient_email }}
-                    </div>
-                </div>
-                <div class="row">
-                    <div class="col-md-6 mb-3">
-                        <label class="form-label fw-bold">Age</label>
-                        {{ form.patient_age }}
-                    </div>
-                    <div class="col-md-6 mb-3">
-                        <label class="form-label fw-bold">Gender</label>
-                        {{ form.patient_gender }}
-                    </div>
-                </div>
-                <div class="mb-3">
-                    <label class="form-label fw-bold">Address</label>
-                    {{ form.patient_address }}
-                </div>
-
-                <hr class="my-4">
-
-                <h5 class="fw-bold text-primary mb-3">Appointment Details</h5>
 
                 <div class="mb-3">
                     <label class="form-label fw-bold">Doctor</label>

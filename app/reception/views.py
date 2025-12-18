@@ -1,11 +1,12 @@
+
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
 from django.core.mail import send_mail
 from django.conf import settings
-from django.db.models import Q # Q objects allowed for complex queries (OR, AND)
+from django.db.models import Q, Count, F # Q objects allowed for complex queries (OR, AND)
 from datetime import timedelta, date, datetime
-from .models import Doctor, Availability, WeeklyAvailability, Patient, Appointment
-from .forms import DoctorForm, AvailabilityForm, WeeklyAvailabilityForm, PatientForm, AppointmentForm, CombinedAppointmentForm
+from .models import Doctor, Availability, Patient, Appointment
+from .forms import DoctorForm, AvailabilityForm, PatientForm, AppointmentForm, CombinedAppointmentForm, WeeklyAvailabilityForm
 from django.contrib.auth.decorators import login_required, user_passes_test
 
 # Dashboard View
@@ -119,6 +120,73 @@ def update_appointment_status(request, appointment_id, status):
         
     return redirect('dashboard')
 
+# Analytics View
+# Displays a table of appointment counts per doctor.
+def count_analytics(request):
+    search_query = request.GET.get('q', '')
+    doctors = Doctor.objects.all()
+    today = date.today()
+
+    if search_query:
+        doctors = doctors.filter(
+            Q(name__icontains=search_query) | 
+            Q(specialization__name__icontains=search_query)
+        )
+
+    analytics_data = []
+    for doctor in doctors:
+        total_appointments = Appointment.objects.filter(doctor=doctor).count()
+        today_appointments = Appointment.objects.filter(doctor=doctor, date=today).count()
+        arrived_count = Appointment.objects.filter(doctor=doctor, date=today, status='Arrived').count()
+        yet_to_come_count = Appointment.objects.filter(
+            doctor=doctor, 
+            date=today,
+            status='Scheduled'
+        ).count()
+
+        analytics_data.append({
+            'doctor': doctor,
+            'total_appointments': total_appointments,
+            'today_appointments': today_appointments,
+            'arrived_count': arrived_count,
+            'yet_to_come_count': yet_to_come_count,
+        })
+
+    return render(request, 'reception/count_analytics.html', {
+        'analytics_data': analytics_data,
+        'search_query': search_query
+    })
+
+# Doctor Analytics Detail View
+# Shows detailed lists of appointments (Today, Future, Past) for a specific doctor.
+def doctor_analytics_detail(request, doctor_id):
+    doctor = get_object_or_404(Doctor, pk=doctor_id)
+    today = date.today()
+
+    today_appointments = Appointment.objects.filter(
+        doctor=doctor, 
+        date=today
+    ).order_by('time')
+
+    future_appointments = Appointment.objects.filter(
+        doctor=doctor, 
+        date__gt=today
+    ).order_by('date', 'time')
+
+    past_appointments = Appointment.objects.filter(
+        doctor=doctor, 
+        date__lt=today
+    ).order_by('-date', '-time')
+
+    context = {
+        'doctor': doctor,
+        'today_appointments': today_appointments,
+        'future_appointments': future_appointments,
+        'past_appointments': past_appointments,
+    }
+    return render(request, 'reception/doctor_analytics_detail.html', context)
+
+
 # Delete Doctor View
 # Permanently removes a doctor from the system.
 def delete_doctor(request, doctor_id):
@@ -230,13 +298,17 @@ def book_appointment(request):
             limit_reached = day_appointment_count >= 10
 
             # 2. Check if Doctor is Available
-            # We look for an 'Availability' slot that covers the requested time.
+            # Handle both normal slots (start < end) and overnight slots (start > end).
+            # For overnight slots (e.g. 21:00 - 05:00), valid times on the start date are >= 21:00.
             availability_exists = Availability.objects.filter(
                 doctor=doctor,
                 date=date,
-                start_time__lte=time, # Slot starts before or at appt time
-                end_time__gt=time,    # Slot ends after appt time
                 status='available'
+            ).filter(
+                # Normal Case: Start <= End. Time must be between Start and End.
+                (Q(start_time__lte=F('end_time')) & Q(start_time__lte=time) & Q(end_time__gte=time)) |
+                # Overnight Case: Start > End. Time must be >= Start (for the start date).
+                (Q(start_time__gt=F('end_time')) & Q(start_time__lte=time))
             ).exists()
 
             # 3. Check for Collision (Double Booking)
@@ -281,14 +353,14 @@ def book_appointment(request):
                     print(f"Error sending email: {e}")
 
                 messages.success(request, 'Appointment booked successfully!')
-                return redirect('dashboard')
+                return redirect('add_availability', doctor_id=doctor.id)
             else:
                 # Handle Errors: Show popup with specific reason
                 show_error_popup = True
                 if limit_reached:
                      error_message = f"Doctor {doctor.name} has reached the daily limit of 10 appointments on {date}."
                 elif not availability_exists:
-                     error_message = f"Doctor {doctor.name} is not marked as available at {time} on {date}."
+                     error_message = f"Doctor {doctor.name} is not marked as available at {time.strftime('%I:%M %p')} on {date}."
                 elif appointment_collision:
                      error_message = f"Doctor {doctor.name} already has an appointment at {time} on {date}."
                 elif not is_date_valid:
@@ -361,7 +433,7 @@ def add_availability(request, doctor_id):
                 availability = form.save(commit=False)
                 availability.doctor = doctor
                 availability.save()
-                return redirect('dashboard')
+                return redirect('add_availability', doctor_id=doctor.id)
     
     # Fetch all events to display on the calendar
     availabilities = doctor.availabilities.all()
