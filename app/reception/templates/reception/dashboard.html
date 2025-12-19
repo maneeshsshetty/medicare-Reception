@@ -45,7 +45,7 @@
 </div>
 
 <!-- Available Doctors List -->
-<div class="collapse mb-4" id="availableDoctors">
+<div class="collapse mb-4" id="availableDoctors" data-pagination-container>
     <div class="card">
         <div class="card-header bg-white py-3">
             <h5 class="mb-0 fw-bold text-primary">Available Doctors</h5>
@@ -82,12 +82,14 @@
                     </tbody>
                 </table>
             </div>
+            {% include 'reception/pagination_controls.html' with page_obj=available_doctors page_param='page_docs' %}
+
         </div>
     </div>
 </div>
 
 <!-- Today's Appointments -->
-<div class="collapse" id="todaysAppointments">
+<div class="collapse" id="todaysAppointments" data-pagination-container>
     <div class="card mb-4">
         <div class="card-header bg-white py-3">
             <h5 class="mb-0 fw-bold text-success">Today's Appointments (<span class="text-dark">
@@ -145,6 +147,8 @@
                     </tbody>
                 </table>
             </div>
+            {% include 'reception/pagination_controls.html' with page_obj=today_appointments page_param='page_today' %}
+
         </div>
     </div>
 </div>
@@ -182,7 +186,7 @@
 </div>
 
 <!-- All Appointments -->
-<div class="collapse mb-4" id="allAppointments">
+<div class="collapse mb-4" id="allAppointments" data-pagination-container>
     <div class="card">
         <div class="card-header bg-white py-3">
             <h5 class="mb-0 fw-bold">All Scheduled Appointments</h5>
@@ -240,12 +244,14 @@
                     </tbody>
                 </table>
             </div>
+            {% include 'reception/pagination_controls.html' with page_obj=appointments page_param='page_all' %}
+
         </div>
     </div>
 </div>
 
 <!-- Past Appointments -->
-<div class="collapse mt-4" id="pastAppointments">
+<div class="collapse mt-4" id="pastAppointments" data-pagination-container>
     <div class="card">
         <div class="card-header bg-white py-3">
             <h5 class="mb-0 fw-bold text-muted">Past Appointments</h5>
@@ -290,6 +296,8 @@
                     </tbody>
                 </table>
             </div>
+            {% include 'reception/pagination_controls.html' with page_obj=past_appointments page_param='page_past' %}
+
         </div>
     </div>
 </div>

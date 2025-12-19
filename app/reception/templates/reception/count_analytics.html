@@ -3,19 +3,71 @@
 {% block content %}
 <div class="container mt-4">
     <div class="row mb-4 align-items-center">
-        <div class="col-md-6">
+        <div class="col-md-4">
             <h2 class="mb-0">Analytics Dashboard</h2>
         </div>
-        <div class="col-md-6">
-            <form method="get" action="{% url 'count_analytics' %}" class="d-flex">
-                <input type="text" name="q" class="form-control me-2"
-                    placeholder="Search doctor by name or specialization..." value="{{ search_query|default:'' }}">
-                <button type="submit" class="btn btn-primary">Search</button>
-            </form>
+        <div class="col-md-8">
+            <div class="d-flex justify-content-end align-items-center gap-2">
+                <div class="btn-group" role="group" aria-label="Time Range">
+                    <a href="?range=today"
+                        class="btn btn-outline-primary {% if current_range == 'today' %}active{% endif %}">Today</a>
+                    <a href="?range=1_month"
+                        class="btn btn-outline-primary {% if current_range == '1_month' %}active{% endif %}">1 Month</a>
+                    <a href="?range=1_year"
+                        class="btn btn-outline-primary {% if current_range == '1_year' %}active{% endif %}">1 Year</a>
+                    <a href="?range=5_years"
+                        class="btn btn-outline-primary {% if current_range == '5_years' %}active{% endif %}">5 Years</a>
+                    <a href="?range=all"
+                        class="btn btn-outline-primary {% if current_range == 'all' %}active{% endif %}">All Time</a>
+                </div>
+                <form method="get" action="{% url 'count_analytics' %}" class="d-flex ms-2">
+                    <input type="text" name="q" class="form-control me-2" style="width: 200px;"
+                        placeholder="Search doctor..." value="{{ search_query|default:'' }}">
+                    <button type="submit" class="btn btn-primary">Search</button>
+                </form>
+            </div>
         </div>
     </div>
 
-    <div class="card shadow-sm">
+    <div class="card shadow-sm mb-4">
+        <div class="card-body">
+            <h5 class="card-title">Appointments Overview ({{ range_label }})</h5>
+            <canvas id="appointmentsChart" style="max-height: 400px;"></canvas>
+        </div>
+    </div>
+
+    <!-- Advanced Analytics Row -->
+    <div class="row mb-4">
+        <!-- Specialization Chart -->
+        <div class="col-md-4">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <h6 class="card-title text-center">Department Popularity</h6>
+                    <canvas id="specChart" style="max-height: 250px;"></canvas>
+                </div>
+            </div>
+        </div>
+        <!-- Gender Chart -->
+        <div class="col-md-4">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <h6 class="card-title text-center">Patient Gender</h6>
+                    <canvas id="genderChart" style="max-height: 250px;"></canvas>
+                </div>
+            </div>
+        </div>
+        <!-- Age Chart -->
+        <div class="col-md-4">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <h6 class="card-title text-center">Patient Age Groups</h6>
+                    <canvas id="ageChart" style="max-height: 250px;"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow-sm" id="analytics-table-container" data-pagination-container>
         <div class="card-body p-0">
             <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0">
@@ -23,7 +75,7 @@
                         <tr>
                             <th class="ps-4">Doctor Name</th>
                             <th>Specialization</th>
-                            <th class="text-center">Total Appointments (All Time)</th>
+                            <th class="text-center">Total Appointments ({{ range_label }})</th>
                             <th class="text-center">Today's Appointments</th>
                             <th class="text-center text-success">Arrived (Today)</th>
                             <th class="text-center text-warning">Yet to Come (Today)</th>
@@ -57,7 +109,99 @@
                     </tbody>
                 </table>
             </div>
+            {% include 'reception/pagination_controls.html' with page_obj=analytics_data page_param='page' %}
         </div>
     </div>
 </div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+{{ chart_labels|json_script:"chart-labels" }}
+{{ chart_values|json_script:"chart-values" }}
+
+{{ spec_labels|json_script:"spec-labels" }}
+{{ spec_values|json_script:"spec-values" }}
+{{ gender_labels|json_script:"gender-labels" }}
+{{ gender_values|json_script:"gender-values" }}
+{{ age_labels|json_script:"age-labels" }}
+{{ age_values|json_script:"age-values" }}
+
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const colors = [
+            'rgba(255, 99, 132, 0.7)', 'rgba(54, 162, 235, 0.7)', 'rgba(255, 206, 86, 0.7)',
+            'rgba(75, 192, 192, 0.7)', 'rgba(153, 102, 255, 0.7)', 'rgba(255, 159, 64, 0.7)'
+        ];
+
+        // 1. Main Appointments Chart (Pie)
+        const ctx = document.getElementById('appointmentsChart').getContext('2d');
+        const labels = JSON.parse(document.getElementById('chart-labels').textContent);
+        const data = JSON.parse(document.getElementById('chart-values').textContent);
+
+        new Chart(ctx, {
+            type: 'pie',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: 'Total Appointments',
+                    data: data,
+                    backgroundColor: colors,
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: 'right' },
+                    title: { display: true, text: 'Appointment Share by Doctor' }
+                }
+            }
+        });
+
+        // 2. Specialization Chart (Doughnut)
+        const ctxSpec = document.getElementById('specChart').getContext('2d');
+        new Chart(ctxSpec, {
+            type: 'doughnut',
+            data: {
+                labels: JSON.parse(document.getElementById('spec-labels').textContent),
+                datasets: [{
+                    data: JSON.parse(document.getElementById('spec-values').textContent),
+                    backgroundColor: colors,
+                }]
+            },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
+        });
+
+        // 3. Gender Chart (Pie)
+        const ctxGender = document.getElementById('genderChart').getContext('2d');
+        new Chart(ctxGender, {
+            type: 'pie',
+            data: {
+                labels: JSON.parse(document.getElementById('gender-labels').textContent),
+                datasets: [{
+                    data: JSON.parse(document.getElementById('gender-values').textContent),
+                    backgroundColor: ['#36A2EB', '#FF6384', '#FFCE56'], // Blue, Red, Yellow
+                }]
+            },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
+        });
+
+        // 4. Age Chart (Bar)
+        const ctxAge = document.getElementById('ageChart').getContext('2d');
+        new Chart(ctxAge, {
+            type: 'bar',
+            data: {
+                labels: JSON.parse(document.getElementById('age-labels').textContent),
+                datasets: [{
+                    label: 'Patients',
+                    data: JSON.parse(document.getElementById('age-values').textContent),
+                    backgroundColor: 'rgba(75, 192, 192, 0.6)',
+                    borderColor: 'rgba(75, 192, 192, 1)',
+                    borderWidth: 1
+                }]
+            },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
+        });
+    });
+</script>
 {% endblock %}

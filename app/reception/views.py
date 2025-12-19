@@ -5,22 +5,36 @@ from django.core.mail import send_mail
 from django.conf import settings
 from django.db.models import Q, Count, F # Q objects allowed for complex queries (OR, AND)
 from datetime import timedelta, date, datetime
+from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
 from .models import Doctor, Availability, Patient, Appointment
 from .forms import DoctorForm, AvailabilityForm, PatientForm, AppointmentForm, CombinedAppointmentForm, WeeklyAvailabilityForm
 from django.contrib.auth.decorators import login_required, user_passes_test
+
+# Helper for pagination
+def get_page_obj(request, queryset, page_param, per_page=5):
+    paginator = Paginator(queryset, per_page)
+    page_number = request.GET.get(page_param)
+    try:
+        page_obj = paginator.page(page_number)
+    except PageNotAnInteger:
+        page_obj = paginator.page(1)
+    except EmptyPage:
+        page_obj = paginator.page(paginator.num_pages)
+    return page_obj
 
 # Dashboard View
 # Displays the main overview: appointments, stats, and search.
 @login_required # Ensures only logged-in users can access this page.
 @user_passes_test(lambda u: u.is_staff) # Ensures only staff members (receptionists) can access.
 def dashboard(request):
+
     # Get the search query from the URL parameters (e.g., ?search=John).
     search_query = request.GET.get('search', '')
     
     # Base QuerySet: Fetch all appointments initially.
     # .all() gets everything.
     # .order_by('date', 'time') sorts them so they appear chronologically (earliest first).
-    appointments = Appointment.objects.all().order_by('date', 'time')
+    appointments_qs = Appointment.objects.all().order_by('date', 'time')
     
     # Search Filter Implementation
     if search_query:
@@ -28,7 +42,7 @@ def dashboard(request):
         # Q objects allow usage of OR logic ('|') instead of the default AND logic.
         # icontains makes it case-insensitive matching.
         # We search across patient name, doctor name, email, and contact.
-        appointments = appointments.filter(
+        appointments_qs = appointments_qs.filter(
             Q(patient__name__icontains=search_query) | # e.g. "John" in Patient Name
             Q(doctor__name__icontains=search_query) |  # OR "John" in Doctor Name
             Q(patient__email__icontains=search_query) | # OR "John" in Email
@@ -38,33 +52,39 @@ def dashboard(request):
     # Today's Appointments
     today = date.today()
     # Filter base list to keep ONLY appointments where date equals today.
-    today_appointments = appointments.filter(date=today)
+    today_appointments_qs = appointments_qs.filter(date=today)
 
     # Past Appointments: Useful for history.
     # filter(date__lt=today): 'lt' means Less Than. Keeps appointments before today.
     # order_by('-date'): '-' means Descending. Newest past dates show at the top.
-    past_appointments = appointments.filter(date__lt=today).order_by('-date', '-time')
+    past_appointments_qs = appointments_qs.filter(date__lt=today).order_by('-date', '-time')
     
     # Statistics for the dashboard cards.
     # .count() executes a fast SQL COUNT(*) query to get the number of records.
     total_patients = Patient.objects.count()
-    today_appointments_count = today_appointments.count()
+    today_appointments_count = today_appointments_qs.count()
     
     # Get Doctors available today
     # We query the Doctor model, but filter based on the related 'availabilities' table.
     # availabilities__date=today checks if the doctor has any slot on this date.
     # distinct() is CRITICAL: A doctor might have 5 slots today. Without distinct(), 
     # the doctor would appear 5 times in the result. distinct() ensures unique doctors.
-    available_doctors = Doctor.objects.filter(
+    available_doctors_qs = Doctor.objects.filter(
         availabilities__date=today, 
         availabilities__status='available'
     ).distinct()
     
-    available_doctors_count = available_doctors.count()
+    available_doctors_count = available_doctors_qs.count()
 
     # Counts for other cards
-    all_appointments_count = appointments.count()
-    past_appointments_count = past_appointments.count()
+    all_appointments_count = appointments_qs.count()
+    past_appointments_count = past_appointments_qs.count()
+
+    # Apply Pagination
+    appointments = get_page_obj(request, appointments_qs, 'page_all', 10)
+    today_appointments = get_page_obj(request, today_appointments_qs, 'page_today', 5)
+    past_appointments = get_page_obj(request, past_appointments_qs, 'page_past', 5)
+    available_doctors = get_page_obj(request, available_doctors_qs, 'page_docs', 5)
     
     # Render the dashboard template with the context data.
     # ----------------------------------------------------
@@ -98,6 +118,8 @@ def doctor_list(request):
             Q(name__icontains=search_query) | 
             Q(specialization__name__icontains=search_query)
         )
+        
+    doctors = get_page_obj(request, doctors, 'page', 10)
         
     return render(request, 'reception/doctor_list.html', {
         'doctors': doctors,
@@ -133,9 +155,39 @@ def count_analytics(request):
             Q(specialization__name__icontains=search_query)
         )
 
+    # Date Range Filtering
+    date_range = request.GET.get('range', 'all')
+    start_date = None
+    
+    if date_range == 'today':
+        start_date = today
+    elif date_range == '1_month':
+        start_date = today - timedelta(days=30)
+    elif date_range == '1_year':
+        start_date = today - timedelta(days=365)
+    elif date_range == '5_years':
+        start_date = today - timedelta(days=365*5)
+    
+    # Label for the column
+    range_label = "All Time"
+    if date_range == 'today': range_label = "Today"
+    elif date_range == '1_month': range_label = "Last 30 Days"
+    elif date_range == '1_year': range_label = "Last 1 Year"
+    elif date_range == '5_years': range_label = "Last 5 Years"
+
     analytics_data = []
     for doctor in doctors:
-        total_appointments = Appointment.objects.filter(doctor=doctor).count()
+        # Filter based on range
+        if date_range == 'today':
+            range_count = Appointment.objects.filter(doctor=doctor, date=today).count()
+        elif start_date:
+            range_count = Appointment.objects.filter(doctor=doctor, date__gte=start_date).count()
+        else:
+            range_count = Appointment.objects.filter(doctor=doctor).count()
+
+        # Keep other specific counts for context (or hide them? The user just asked for sorting/filtering. 
+        # I'll keep Today/Arrived as they are dashboard-like metrics, but 'total_appointments' will now be 'range_count')
+        
         today_appointments = Appointment.objects.filter(doctor=doctor, date=today).count()
         arrived_count = Appointment.objects.filter(doctor=doctor, date=today, status='Arrived').count()
         yet_to_come_count = Appointment.objects.filter(
@@ -146,15 +198,71 @@ def count_analytics(request):
 
         analytics_data.append({
             'doctor': doctor,
-            'total_appointments': total_appointments,
+            'total_appointments': range_count, # This is now the specific range count
             'today_appointments': today_appointments,
             'arrived_count': arrived_count,
             'yet_to_come_count': yet_to_come_count,
         })
 
+    # Sort by the range count
+    analytics_data.sort(key=lambda x: x['total_appointments'], reverse=True)
+
+    analytics_data = get_page_obj(request, analytics_data, 'page', 10)
+
+    # Prepare data for Main Chart (Doctors)
+    chart_labels = [data['doctor'].name for data in analytics_data]
+    chart_values = [data['total_appointments'] for data in analytics_data]
+
+    # --- New Metrics Calculation ---
+    # Re-query to get aggregate stats for the same range
+    chart_qs = Appointment.objects.all()
+    if search_query:
+        chart_qs = chart_qs.filter(doctor__in=doctors)
+    
+    if date_range == 'today':
+        chart_qs = chart_qs.filter(date=today)
+    elif start_date:
+        chart_qs = chart_qs.filter(date__gte=start_date)
+
+    # 1. Specialization Popularity
+    spec_stats = chart_qs.values('doctor__specialization__name').annotate(count=Count('id')).order_by('-count')
+    spec_labels = [s['doctor__specialization__name'] or 'General' for s in spec_stats]
+    spec_values = [s['count'] for s in spec_stats]
+
+    # 2. Patient Demographics - Gender
+    gender_stats = chart_qs.values('patient__gender').annotate(count=Count('id'))
+    gender_labels = [g['patient__gender'] for g in gender_stats]
+    gender_values = [g['count'] for g in gender_stats]
+
+    # 3. Patient Demographics - Age
+    ages = chart_qs.values_list('patient__age', flat=True)
+    age_buckets = {'0-18': 0, '19-35': 0, '36-50': 0, '51-65': 0, '65+': 0}
+    for age in ages:
+        if age is None: continue
+        if age <= 18: age_buckets['0-18'] += 1
+        elif age <= 35: age_buckets['19-35'] += 1
+        elif age <= 50: age_buckets['36-50'] += 1
+        elif age <= 65: age_buckets['51-65'] += 1
+        else: age_buckets['65+'] += 1
+    
+    age_labels = list(age_buckets.keys())
+    age_values = list(age_buckets.values())
+
     return render(request, 'reception/count_analytics.html', {
         'analytics_data': analytics_data,
-        'search_query': search_query
+        'search_query': search_query,
+        'chart_labels': chart_labels,
+        'chart_values': chart_values,
+        'current_range': date_range,
+        'range_label': range_label,
+        
+        # New Context
+        'spec_labels': spec_labels,
+        'spec_values': spec_values,
+        'gender_labels': gender_labels,
+        'gender_values': gender_values,
+        'age_labels': age_labels,
+        'age_values': age_values,
     })
 
 # Doctor Analytics Detail View
@@ -177,6 +285,10 @@ def doctor_analytics_detail(request, doctor_id):
         doctor=doctor, 
         date__lt=today
     ).order_by('-date', '-time')
+
+    today_appointments = get_page_obj(request, today_appointments, 'page_today', 5)
+    future_appointments = get_page_obj(request, future_appointments, 'page_future', 5)
+    past_appointments = get_page_obj(request, past_appointments, 'page_past', 5)
 
     context = {
         'doctor': doctor,

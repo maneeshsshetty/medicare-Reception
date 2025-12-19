@@ -13,7 +13,7 @@
     </div>
 
     <!-- Today's Appointments -->
-    <div class="card shadow-sm mb-4">
+    <div class="card shadow-sm mb-4" id="todayAppointments" data-pagination-container>
         <div class="card-header bg-primary text-white">
             <h5 class="mb-0">Today's Appointments</h5>
         </div>
@@ -50,6 +50,8 @@
                     </tbody>
                 </table>
             </div>
+            {% include 'reception/pagination_controls.html' with page_obj=today_appointments page_param='page_today' %}
+
             {% else %}
             <p class="text-muted text-center py-4 mb-0">No appointments for today.</p>
             {% endif %}
@@ -57,7 +59,7 @@
     </div>
 
     <!-- Future Appointments -->
-    <div class="card shadow-sm mb-4">
+    <div class="card shadow-sm mb-4" id="futureAppointments" data-pagination-container>
         <div class="card-header bg-info text-white">
             <h5 class="mb-0">Future Appointments</h5>
         </div>
@@ -88,6 +90,8 @@
                     </tbody>
                 </table>
             </div>
+            {% include 'reception/pagination_controls.html' with page_obj=future_appointments page_param='page_future'%}
+
             {% else %}
             <p class="text-muted text-center py-4 mb-0">No future appointments scheduled.</p>
             {% endif %}
@@ -101,7 +105,7 @@
             <h5 class="mb-0">Past Appointments</h5>
             <small>Show Past Appointments <i class="bi bi-chevron-down"></i></small>
         </div>
-        <div class="collapse" id="pastCollapse">
+        <div class="collapse" id="pastCollapse" data-pagination-container>
             <div class="card-body p-0">
                 {% if past_appointments %}
                 <div class="table-responsive">
@@ -119,8 +123,8 @@
                             {% for appt in past_appointments %}
                             <tr>
                                 <td class="ps-4 fw-medium">{{ appt.patient.name }}</td>
-                                <td><span class="badge bg-light text-dark border">{{ appt.patient.contact_number
-                                        }}</span></td>
+                                <td><span class="badge bg-light text-dark border">
+                                        {{ appt.patient.contact_number }}</span></td>
                                 <td>{{ appt.date }}</td>
                                 <td>{{ appt.time }}</td>
                                 <td><span class="badge bg-secondary">{{ appt.status }}</span></td>
@@ -129,6 +133,8 @@
                         </tbody>
                     </table>
                 </div>
+                {% include 'reception/pagination_controls.html' with page_obj=past_appointments page_param='page_past'%}
+
                 {% else %}
                 <p class="text-muted text-center py-4 mb-0">No past appointments found.</p>
                 {% endif %}

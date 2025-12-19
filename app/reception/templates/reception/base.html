@@ -167,6 +167,47 @@
             flatpickr(".datepicker", {
                 dateFormat: "Y-m-d",
             });
+
+            // AJAX Pagination Handler
+            document.addEventListener('click', function (e) {
+                const link = e.target.closest('a.page-link');
+                if (!link) return;
+
+                const container = link.closest('[data-pagination-container]');
+                if (!container) return;
+
+                // Stop if the container doesn't have an ID (required for swapping)
+                if (!container.id) return;
+
+                e.preventDefault();
+                const url = link.href;
+
+                // Visual feedback
+                container.style.opacity = '0.5';
+                container.style.pointerEvents = 'none';
+
+                fetch(url)
+                    .then(response => response.text())
+                    .then(html => {
+                        const parser = new DOMParser();
+                        const doc = parser.parseFromString(html, 'text/html');
+                        const newContainer = doc.getElementById(container.id);
+
+                        if (newContainer) {
+                            container.innerHTML = newContainer.innerHTML;
+                        } else {
+                            window.location.href = url; // Fallback
+                        }
+                    })
+                    .catch(err => {
+                        console.error('Pagination error:', err);
+                        window.location.href = url;
+                    })
+                    .finally(() => {
+                        container.style.opacity = '1';
+                        container.style.pointerEvents = 'auto';
+                    });
+            });
         });
     </script>
 </body>
